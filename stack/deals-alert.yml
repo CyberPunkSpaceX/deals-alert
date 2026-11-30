@@ -20,7 +20,7 @@ services:
       TZ: America/Toronto
     ports:
       - target: 8089
-        published: 8089
+        published: 8093   # 8089 is taken on SWARM-01 (LSE portal on the host)
         protocol: tcp
         mode: ingress
     volumes:
