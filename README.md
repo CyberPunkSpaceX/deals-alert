@@ -49,7 +49,7 @@ See [`stack/deals-alert.env.example`](stack/deals-alert.env.example) for the ful
 docker run -d -p 8089:8089 -v deals-data:/data ghcr.io/cyberpunkspacex/deals-alert:latest
 ```
 
-Swarm: see [`stack/deals-alert.yml`](stack/deals-alert.yml).
+Swarm: see [`stack/deals-alert.yml`](stack/deals-alert.yml) (published on 8093 in the homelab). After editing the env file, re-run `docker stack deploy`; Swarm only reads `env_file` at deploy time.
 
 ## Develop
 

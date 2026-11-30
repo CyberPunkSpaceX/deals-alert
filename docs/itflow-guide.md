@@ -1,7 +1,7 @@
 # Deals Alert: beginner guide
 
 **What it is:** a little robot that watches deal sites for the stuff you want and yells at you when the price is right.
-**Where:** https://deals.cyberpunkx.ca (LAN: http://10.40.45.210:8089)
+**Where:** https://deals.cyberpunkx.ca (LAN: http://10.40.45.210:8093)
 **Runs on:** Docker Swarm stack `deals-alert`, pinned to CP-DOCKER-SWARM-01 (SQLite on a local volume).
 **Backups:** nightly at 03:00 to `/mnt/gluster/backups/deals-alert`, last 14 kept.
 **Login:** user `admin`, password in Vaultwarden (entry "Deals Alert").
@@ -33,6 +33,6 @@
 
 ## Admin bits
 
-- Keys and SMTP/SMS settings live in `/home/claude/projects/deals-alert/deals-alert.env` on SWARM-01 (chmod 600). After changing it: `docker service update --force deals-alert_app`.
+- Keys and SMTP/SMS settings live in `/home/claude/projects/deals-alert/deals-alert.env` on SWARM-01 (chmod 600). After changing it, re-run the deploy (Swarm only reads env_file on deploy, `docker service update --force` does NOT reload it): `docker stack deploy --with-registry-auth -c /home/claude/projects/deals-alert/deals-alert.yml deals-alert`.
 - Settings page shows which sources and channels are configured, has a **Send test** button and a **Back up now** button.
 - Restore a backup: stop the service (`docker service scale deals-alert_app=0`), copy the chosen `deals-*.db` over `deals.db` in the `deals-alert_deals-alert-data` volume, scale back to 1.
