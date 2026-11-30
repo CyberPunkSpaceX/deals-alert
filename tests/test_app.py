@@ -11,7 +11,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("BACKUP_DIR", str(tmp_path / "backups"))
     monkeypatch.setenv("SCHEDULER", "off")
-    for k in ("APP_PASSWORD", "SERPAPI_KEY", "SMTP_HOST", "TWILIO_ACCOUNT_SID"):
+    for k in ("APP_PASSWORD", "SERPAPI_KEY", "SMTP_HOST", "TWILIO_ACCOUNT_SID", "RESET_ADMIN_PASSWORD"):
         monkeypatch.delenv(k, raising=False)
     from app import db
     from app.sources import feeds
@@ -227,6 +227,20 @@ def client():
     from app.main import app
 
     with TestClient(app) as c:
+        r = c.post("/login", data={"username": "admin", "password": "admin"})
+        assert "Pick a real password" in r.text
+        r = c.post("/account/password", data={"current": "admin", "new": "s3cret-pass", "confirm": "s3cret-pass"})
+        assert "Password changed" in r.text
+        yield c
+
+
+@pytest.fixture
+def anon():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    with TestClient(app) as c:
         yield c
 
 
@@ -259,8 +273,69 @@ def test_web_flow(client, monkeypatch):
     assert "No alerts yet" in r.text
 
 
-def test_basic_auth(client, monkeypatch):
-    monkeypatch.setenv("APP_PASSWORD", "hunter2")
-    assert client.get("/").status_code == 401
-    assert client.get("/", auth=("admin", "hunter2")).status_code == 200
-    assert client.get("/healthz").status_code == 200
+def test_login_required(anon):
+    r = anon.get("/", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/login")
+    assert anon.get("/api/alerts").status_code == 401
+    assert anon.get("/healthz").status_code == 200
+    assert "admin</code> / <code>admin" in anon.get("/login").text  # first-run hint
+
+
+def test_default_login_forces_change(anon):
+    r = anon.post("/login", data={"username": "admin", "password": "wrong"})
+    assert "Wrong username or password" in r.text
+    r = anon.post("/login", data={"username": "admin", "password": "admin"}, follow_redirects=False)
+    assert r.headers["location"] == "/account/password"
+    # every other page bounces back to the password form
+    r = anon.get("/settings", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/account/password"
+    assert anon.get("/api/alerts").status_code == 403
+    # weak / mismatched choices are refused
+    for new, confirm, err in [("admin", "admin", "at least 8"), ("abcdefgh", "abcdefgX", "match"),
+                              ("password", "password", "first-try")]:
+        r = anon.post("/account/password", data={"current": "admin", "new": new, "confirm": confirm})
+        assert err in r.text, err
+    r = anon.post("/account/password", data={"current": "nope", "new": "good-pass-1", "confirm": "good-pass-1"})
+    assert "Current password is wrong" in r.text
+    r = anon.post("/account/password", data={"current": "admin", "new": "good-pass-1", "confirm": "good-pass-1"})
+    assert "Password changed" in r.text
+    assert anon.get("/settings").status_code == 200
+    # admin/admin no longer works and the hint is gone
+    anon.post("/logout")
+    assert "admin</code> / <code>admin" not in anon.get("/login").text
+    assert "Wrong username" in anon.post("/login", data={"username": "admin", "password": "admin"}).text
+    r = anon.post("/login", data={"username": "admin", "password": "good-pass-1"}, follow_redirects=False)
+    assert r.headers["location"] == "/"
+
+
+def test_old_sessions_die_on_password_change(client):
+    from app import auth
+
+    old_cookie = client.cookies.get(auth.COOKIE)
+    assert auth.valid_session(old_cookie)
+    auth.set_password("another-pass-2")
+    assert not auth.valid_session(old_cookie)
+
+
+def test_env_password_seeds_and_reset(monkeypatch):
+    from app import auth, db
+
+    monkeypatch.setenv("APP_PASSWORD", "from-env-123")
+    auth.init()
+    assert auth.check_login("admin", "from-env-123") and auth.must_change()
+    auth.set_password("changed-456")
+    auth.init()  # restart keeps the changed password
+    assert auth.check_login("admin", "changed-456") and not auth.must_change()
+    monkeypatch.delenv("APP_PASSWORD")
+    monkeypatch.setenv("RESET_ADMIN_PASSWORD", "1")
+    auth.init()
+    assert auth.check_login("admin", "admin") and auth.must_change()
+
+
+def test_lockout_after_many_failures(anon):
+    for _ in range(10):
+        anon.post("/login", data={"username": "admin", "password": "x"})
+    r = anon.post("/login", data={"username": "admin", "password": "admin"})
+    assert "Too many wrong guesses" in r.text
+    from app import auth
+    auth._failures.clear()

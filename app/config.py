@@ -102,6 +102,10 @@ class Settings:
         return env("APP_PASSWORD", "")
 
     @property
+    def reset_admin_password(self) -> bool:
+        return env("RESET_ADMIN_PASSWORD", "").lower() in ("1", "true", "yes", "on")
+
+    @property
     def default_country(self) -> str:
         return env("DEFAULT_COUNTRY", "CA").upper()
 

@@ -10,11 +10,15 @@
 <body>
   <header class="top">
     <a class="brand" href="/">💸 Deals Alert</a>
+    {% if not bare %}
     <nav>
       <a href="/">Dashboard</a>
       <a href="/alerts/new" class="btn small">+ New alert</a>
       <a href="/settings">Settings</a>
+      <a href="/account/password" title="Change password">{{ user }}</a>
+      <form method="post" action="/logout" class="inline"><button class="linkish">Log out</button></form>
     </nav>
+    {% endif %}
   </header>
   <main>
     {% if msg %}<div class="flash">{{ msg }}</div>{% endif %}

@@ -20,6 +20,10 @@ Listings with no readable price are skipped when you set a price limit.
 You get notified once per new match, and again only if that same listing gets at least
 3% cheaper.
 
+## Login
+
+First login is `admin` / `admin` (or `APP_PASSWORD` if set). The app then forces a password change before anything else opens. The password is stored as a salted PBKDF2 hash in the database; changing it logs out every other session. Ten wrong guesses from one IP lock that IP out for 15 minutes.
+
 ## Notifications
 
 | Channel | Setup |
@@ -37,7 +41,9 @@ See [`stack/deals-alert.env.example`](stack/deals-alert.env.example) for the ful
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `APP_PASSWORD` / `APP_USER` | blank / `admin` | Turns on HTTP Basic login for the GUI |
+| `APP_USER` | `admin` | Login username |
+| `APP_PASSWORD` | blank | Optional *initial* password; blank means `admin`. Either way it must be changed at the first login, and is ignored after that. |
+| `RESET_ADMIN_PASSWORD` | blank | Set to `1` for one start to reset a forgotten password back to the initial one (then remove it). |
 | `DEFAULT_COUNTRY` | `CA` | Pre-selected country for new alerts |
 | `PUBLIC_URL` | `http://localhost:8089` | Used for links inside notifications |
 | `DATA_DIR` | `/data` | Where `deals.db` (SQLite) lives |
