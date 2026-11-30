@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "_macros.html" import money, ago %}
+{% block content %}
+<section>
+  <div class="row-between">
+    <h1>Your alerts</h1>
+    <a href="/alerts/new" class="btn">+ New alert</a>
+  </div>
+  {% if not alerts %}
+    <div class="empty card">
+      <p><b>No alerts yet.</b> Your wallet is safe, for now.</p>
+      <p>Try something like <i>32 inch curved gaming monitor</i>, max <b>$400</b>, country <b>Canada</b>.</p>
+      <a href="/alerts/new" class="btn">Create your first alert</a>
+    </div>
+  {% else %}
+  <div class="grid">
+    {% for a in alerts %}
+    <a class="card alert-card {% if not a.enabled %}off{% endif %}" href="/alerts/{{ a.id }}">
+      <div class="row-between">
+        <h3>{{ a.name }}</h3>
+        <span class="pill">{{ a.country }}</span>
+      </div>
+      <p class="muted">“{{ a.query }}”{% if a.max_price %} · ≤ ${{ "{:,.0f}".format(a.max_price) }}{% endif %}</p>
+      <div class="stats">
+        <div><b>{{ a.deal_count }}</b><small>matches</small></div>
+        <div><b>{{ money(a.best_price) }}</b><small>best price</small></div>
+      </div>
+      <small class="muted">Last checked {{ ago(a.last_run_at) }}{% if not a.enabled %} · paused{% endif %}</small>
+      {% if a.last_error %}<small class="warn">⚠ {{ a.last_error[:120] }}</small>{% endif %}
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+{% if recent %}
+<section>
+  <h2>Latest matches</h2>
+  <table class="deals">
+    <thead><tr><th>Price</th><th>Deal</th><th>Alert</th><th>Found</th></tr></thead>
+    <tbody>
+    {% for d in recent %}
+      <tr>
+        <td class="price">{{ money(d.price, d.currency) }}</td>
+        <td><a href="{{ d.url }}" target="_blank" rel="noopener noreferrer">{{ d.title }}</a>
+          <br><small class="muted">{{ d.store or '' }}{% if d.store %} · {% endif %}{{ d.source }}</small></td>
+        <td><a href="/alerts/{{ d.alert_id }}">{{ d.alert_name }}</a></td>
+        <td><small>{{ ago(d.first_seen) }}</small></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

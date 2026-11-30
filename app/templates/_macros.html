@@ -1,0 +1,6 @@
+{% macro money(v, cur=None) -%}
+{% if v is none %}<span class="muted">?</span>{% else %}${{ "{:,.2f}".format(v) }}{% if cur %} <small class="muted">{{ cur }}</small>{% endif %}{% endif %}
+{%- endmacro %}
+{% macro ago(ts) -%}
+{% if ts %}<time datetime="{{ ts }}">{{ ts[:16].replace('T', ' ') }} UTC</time>{% else %}<span class="muted">never</span>{% endif %}
+{%- endmacro %}

@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit' if alert.id else 'New' }} alert · Deals Alert{% endblock %}
+{% block content %}
+{% set chosen = (alert.sources or '').split(',') %}
+<h1>{{ 'Edit alert' if alert.id else 'New alert' }}</h1>
+<form class="card form" method="post" action="{{ '/alerts/%d' % alert.id if alert.id else '/alerts' }}">
+  <label>What are you hunting?
+    <input name="query" required value="{{ alert.query }}" placeholder="32 inch curved gaming monitor" autofocus>
+    <small>Every word must appear in the listing title (see “Match” below). Put "exact phrases" in quotes. Sizes like 32 inch, 32" and 32-inch all count as the same.</small>
+  </label>
+  <div class="cols">
+    <label>Max price
+      <input name="max_price" inputmode="decimal" value="{{ alert.max_price if alert.max_price is not none else '' }}" placeholder="400">
+    </label>
+    <label>Min price <small>(skips $5 cables)</small>
+      <input name="min_price" inputmode="decimal" value="{{ alert.min_price if alert.min_price is not none else '' }}" placeholder="100">
+    </label>
+    <label>Country
+      <select name="country">
+        {% for c in countries.values() %}<option value="{{ c.code }}" {% if c.code == alert.country %}selected{% endif %}>{{ c.name }} ({{ c.currency }})</option>{% endfor %}
+      </select>
+    </label>
+  </div>
+  <label>Exclude words
+    <input name="exclude_terms" value="{{ alert.exclude_terms }}" placeholder="refurbished, arm, mount, used">
+    <small>Any of these in the title and the listing is ignored.</small>
+  </label>
+  <div class="cols">
+    <label>Match
+      <select name="match_mode">
+        <option value="all" {% if alert.match_mode == 'all' %}selected{% endif %}>All words (strict)</option>
+        <option value="most" {% if alert.match_mode == 'most' %}selected{% endif %}>Most words (75%)</option>
+        <option value="any" {% if alert.match_mode == 'any' %}selected{% endif %}>Any word (chaos mode)</option>
+      </select>
+    </label>
+    <label>Check every
+      <select name="interval_minutes">
+        {% for m, label in [(15,'15 minutes'),(30,'30 minutes'),(60,'hour'),(180,'3 hours'),(360,'6 hours'),(720,'12 hours'),(1440,'day')] %}
+        <option value="{{ m }}" {% if alert.interval_minutes == m %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Name <small>(optional)</small>
+      <input name="name" value="{{ alert.name }}" placeholder="Monitor upgrade fund">
+    </label>
+  </div>
+
+  <fieldset>
+    <legend>Where to look</legend>
+    {% for key, s in sources.items() %}
+      {% set ok, status = s.available() %}
+      <label class="check">
+        <input type="checkbox" name="sources" value="{{ key }}" {% if key in chosen %}checked{% endif %}>
+        <span><b>{{ s.label }}</b> <span class="{{ 'ok' if ok else 'warn' }}">{{ status }}</span><br><small>{{ s.help }}</small></span>
+      </label>
+    {% endfor %}
+  </fieldset>
+
+  <fieldset>
+    <legend>How to yell at you</legend>
+    <label>Email <span class="{{ 'ok' if channels.email[0] else 'warn' }}">{{ channels.email[1] }}</span>
+      <input name="notify_email" type="text" value="{{ alert.notify_email }}" placeholder="you@example.com, other@example.com">
+    </label>
+    <label>SMS <span class="{{ 'ok' if channels.sms[0] else 'warn' }}">{{ channels.sms[1] }}</span>
+      <input name="notify_sms" type="text" value="{{ alert.notify_sms }}" placeholder="+16135551234">
+    </label>
+    <label>Phone push via ntfy <span class="ok">free</span>
+      <input name="notify_ntfy" type="text" value="{{ alert.notify_ntfy }}" placeholder="a-long-random-topic-name">
+      <small>Install the ntfy app, subscribe to the same topic name. Make it long and random: anyone who guesses it can read your deals.</small>
+    </label>
+  </fieldset>
+
+  <label class="check"><input type="checkbox" name="enabled" value="1" {% if alert.enabled %}checked{% endif %}> <span>Alert is active</span></label>
+  <div class="actions">
+    <button class="btn" type="submit">{{ 'Save changes' if alert.id else 'Create alert and search now' }}</button>
+    <a href="{{ '/alerts/%d' % alert.id if alert.id else '/' }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Settings · Deals Alert{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+<p class="muted">Keys and passwords come from the server-side env file (or Docker secrets), not from this page, so nothing secret is ever stored in the database.</p>
+
+<section class="card">
+  <h2>Deal sources</h2>
+  <table>
+    {% for key, s in sources.items() %}
+    {% set ok, status = source_status[key] %}
+    <tr><td><b>{{ s.label }}</b><br><small class="muted">{{ s.help }}</small></td><td class="{{ 'ok' if ok else 'warn' }}">{{ status }}</td></tr>
+    {% endfor %}
+  </table>
+</section>
+
+<section class="card">
+  <h2>Deal feeds by country</h2>
+  <table>
+    <thead><tr><th>Country</th><th>Feed</th><th></th></tr></thead>
+    {% for code, feeds in builtin.items() %}{% for name, url in feeds %}
+    <tr class="{% if url in builtin_disabled %}off{% endif %}">
+      <td>{{ code }}</td><td>{{ name }} <small class="muted">built-in</small><br><small class="muted">{{ url }}</small></td>
+      <td><form method="post" action="/settings/feeds/toggle"><input type="hidden" name="url" value="{{ url }}"><input type="hidden" name="country" value="{{ code }}"><input type="hidden" name="name" value="{{ name }}"><button class="btn ghost small">{{ 'Enable' if url in builtin_disabled else 'Disable' }}</button></form></td>
+    </tr>
+    {% endfor %}{% endfor %}
+    {% for f in custom %}
+    <tr class="{% if not f.enabled %}off{% endif %}">
+      <td>{{ f.country }}</td><td>{{ f.name }}<br><small class="muted">{{ f.url }}</small></td>
+      <td class="actions">
+        <form method="post" action="/settings/feeds/toggle"><input type="hidden" name="url" value="{{ f.url }}"><button class="btn ghost small">{{ 'Enable' if not f.enabled else 'Disable' }}</button></form>
+        <form method="post" action="/settings/feeds/delete"><input type="hidden" name="url" value="{{ f.url }}"><button class="btn danger small">Remove</button></form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  <form class="inline-form" method="post" action="/settings/feeds">
+    <select name="country">{% for c in countries.values() %}<option value="{{ c.code }}">{{ c.code }}</option>{% endfor %}</select>
+    <input name="name" placeholder="Feed name" required>
+    <input name="url" placeholder="https://… RSS or Atom URL" required>
+    <button class="btn small">Add feed</button>
+  </form>
+  <small class="muted">Any RSS feed works: a RedFlagDeals sub-forum, a retailer's deals feed, a Reddit /r/bapcsalescanada .rss URL…</small>
+</section>
+
+<section class="card">
+  <h2>Notifications</h2>
+  <table>
+    {% for ch, (ok, status) in channels.items() %}
+    <tr><td><b>{{ ch|upper }}</b></td><td class="{{ 'ok' if ok else 'warn' }}">{{ status }}</td></tr>
+    {% endfor %}
+  </table>
+  <form class="inline-form" method="post" action="/settings/test-notify">
+    <select name="channel"><option value="email">Email</option><option value="sms">SMS</option><option value="ntfy">ntfy</option></select>
+    <input name="target" placeholder="email, +1 phone, or ntfy topic" required>
+    <button class="btn small">Send test</button>
+  </form>
+  <small class="muted">Links in alerts point to {{ public_url }} (PUBLIC_URL).</small>
+</section>
+
+<section class="card">
+  <h2>Backups</h2>
+  <p>Backup folder: <code>{{ backup_dir or 'not set (BACKUP_DIR)' }}</code><br>Last backup: {{ last_backup or 'never' }}</p>
+  <form method="post" action="/settings/backup"><button class="btn small">Back up now</button></form>
+</section>
+{% endblock %}

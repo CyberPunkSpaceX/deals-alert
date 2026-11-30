@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "_macros.html" import money, ago %}
+{% block title %}{{ alert.name }} · Deals Alert{% endblock %}
+{% block content %}
+<div class="row-between wrap">
+  <div>
+    <h1>{{ alert.name }} {% if not alert.enabled %}<span class="pill off">paused</span>{% endif %}</h1>
+    <p class="muted">“{{ alert.query }}”
+      {% if alert.max_price %} · max ${{ "{:,.2f}".format(alert.max_price) }}{% endif %}
+      {% if alert.min_price %} · min ${{ "{:,.2f}".format(alert.min_price) }}{% endif %}
+      · {{ countries[alert.country].name if alert.country in countries else alert.country }}
+      · every {{ alert.interval_minutes }} min
+      {% if alert.exclude_terms %} · excluding {{ alert.exclude_terms }}{% endif %}</p>
+    <p class="muted">Last checked {{ ago(alert.last_run_at) }}{% if running %} · <b>searching right now…</b>{% endif %}</p>
+    {% if alert.last_error %}<p class="warn">⚠ {{ alert.last_error }}</p>{% endif %}
+  </div>
+  <div class="actions">
+    <form method="post" action="/alerts/{{ alert.id }}/run"><button class="btn">Search now</button></form>
+    <a class="btn ghost" href="/alerts/{{ alert.id }}/edit">Edit</a>
+    <form method="post" action="/alerts/{{ alert.id }}/toggle"><button class="btn ghost">{{ 'Pause' if alert.enabled else 'Resume' }}</button></form>
+    <form method="post" action="/alerts/{{ alert.id }}/delete" onsubmit="return confirm('Delete this alert and all its matches?')"><button class="btn danger">Delete</button></form>
+  </div>
+</div>
+
+<div class="row-between">
+  <h2>Matches ({{ deals|length }})</h2>
+  <small><a href="?show={{ 'all' if show != 'all' else 'active' }}">{{ 'Show hidden too' if show != 'all' else 'Hide hidden' }}</a></small>
+</div>
+{% if not deals %}
+  <div class="card empty"><p>Nothing yet. Either the deal gods are sleeping or the price is a fantasy. Try loosening the match, raising the max price, or adding Google Shopping in Settings.</p></div>
+{% else %}
+<table class="deals">
+  <thead><tr><th></th><th>Price</th><th>Deal</th><th>First seen</th><th></th></tr></thead>
+  <tbody>
+  {% for d in deals %}
+    <tr class="{% if d.dismissed %}off{% endif %}">
+      <td class="thumb">{% if d.image %}<img src="{{ d.image }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}</td>
+      <td class="price">{{ money(d.price, d.currency) }}</td>
+      <td><a href="{{ d.url }}" target="_blank" rel="noopener noreferrer">{{ d.title }}</a>
+        <br><small class="muted">{{ d.store or '' }}{% if d.store %} · {% endif %}{{ d.source }}{% if d.notified_at %} · 🔔 alerted{% endif %}</small></td>
+      <td><small>{{ ago(d.first_seen) }}</small></td>
+      <td><form method="post" action="/deals/{{ d.id }}/dismiss"><button class="btn ghost small" title="{{ 'Unhide' if d.dismissed else 'Hide this one' }}">{{ 'Unhide' if d.dismissed else 'Hide' }}</button></form></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{% if runs %}
+<details class="card">
+  <summary>Recent searches</summary>
+  <table>
+    <thead><tr><th>When</th><th>Matched</th><th>New</th><th>Alerted</th><th>Notes</th></tr></thead>
+    {% for r in runs %}
+    <tr><td><small>{{ ago(r.started_at) }}</small></td><td>{{ r.found }}</td><td>{{ r.new }}</td><td>{{ r.notified }}</td><td><small class="warn">{{ r.message or '' }}</small></td></tr>
+    {% endfor %}
+  </table>
+</details>
+{% endif %}
+{% endblock %}

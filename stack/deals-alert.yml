@@ -1,0 +1,46 @@
+# Deploy from SWARM-01:
+#   docker stack deploy --with-registry-auth -c stack/deals-alert.yml deals-alert
+#
+# Secrets/keys go in /home/claude/projects/deals-alert/deals-alert.env on
+# SWARM-01 (chmod 600), never in this file. Template: stack/deals-alert.env.example
+version: "3.8"
+
+services:
+  app:
+    image: ghcr.io/cyberpunkspacex/deals-alert:latest
+    env_file:
+      - /home/claude/projects/deals-alert/deals-alert.env
+    environment:
+      DATA_DIR: /data
+      BACKUP_DIR: /backups
+      BACKUP_KEEP: "14"
+      BACKUP_HOUR: "3"
+      DEFAULT_COUNTRY: CA
+      PUBLIC_URL: https://deals.cyberpunkx.ca
+      TZ: America/Toronto
+    ports:
+      - target: 8089
+        published: 8089
+        protocol: tcp
+        mode: ingress
+    volumes:
+      - deals-alert-data:/data                       # SQLite: local volume only
+      - /mnt/gluster/backups/deals-alert:/backups    # nightly copies land on Gluster
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          # SQLite lives on a local volume, so the app stays on one node.
+          - node.hostname == CP-DOCKER-SWARM-01
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+      update_config:
+        order: stop-first   # never two writers on one SQLite file
+      resources:
+        limits:
+          memory: 256M
+
+volumes:
+  deals-alert-data:
+    driver: local
