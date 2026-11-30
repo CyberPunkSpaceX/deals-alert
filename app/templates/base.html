@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Deals Alert{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💸</text></svg>">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/">💸 Deals Alert</a>
+    <nav>
+      <a href="/">Dashboard</a>
+      <a href="/alerts/new" class="btn small">+ New alert</a>
+      <a href="/settings">Settings</a>
+    </nav>
+  </header>
+  <main>
+    {% if msg %}<div class="flash">{{ msg }}</div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer>Deals Alert v{{ version }} · Prices are what the listing said when we saw it. Check before you buy.</footer>
+</body>
+</html>
