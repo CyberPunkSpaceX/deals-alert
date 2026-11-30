@@ -1,9 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-import base64
 import logging
-import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -14,19 +12,20 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import db, notify, scheduler
+from . import auth, db, notify, scheduler
 from .config import BUILTIN_FEEDS, COUNTRIES, settings
 from .sources import SOURCES
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 BASE = Path(__file__).parent
 templates = Jinja2Templates(directory=str(BASE / "templates"))
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.init()
+    auth.init()
     task = asyncio.create_task(scheduler.loop()) if settings.scheduler_enabled else None
     yield
     if task:
@@ -37,20 +36,80 @@ app = FastAPI(title="Deals Alert", version=VERSION, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(BASE / "static")), name="static")
 
 
+OPEN_PATHS = ("/healthz", "/login", "/static/")
+CHANGE_PATHS = ("/account/password", "/logout")
+
+
 @app.middleware("http")
-async def basic_auth(request: Request, call_next):
-    password = settings.app_password
-    if not password or request.url.path in ("/healthz",):
+async def require_login(request: Request, call_next):
+    path = request.url.path
+    if path.startswith(OPEN_PATHS):
         return await call_next(request)
-    header = request.headers.get("authorization", "")
-    if header.lower().startswith("basic "):
-        try:
-            user, _, pw = base64.b64decode(header[6:]).decode().partition(":")
-        except Exception:  # noqa: BLE001
-            user, pw = "", ""
-        if secrets.compare_digest(user, settings.app_user) and secrets.compare_digest(pw, password):
-            return await call_next(request)
-    return Response("Login required", status_code=401, headers={"WWW-Authenticate": 'Basic realm="Deals Alert"'})
+    if not auth.valid_session(request.cookies.get(auth.COOKIE)):
+        if path.startswith("/api/"):
+            return JSONResponse({"error": "login required"}, status_code=401)
+        nxt = path if request.method == "GET" else "/"
+        return RedirectResponse(f"/login?next={quote(nxt)}", status_code=303)
+    if auth.must_change() and not path.startswith(CHANGE_PATHS):
+        if path.startswith("/api/"):
+            return JSONResponse({"error": "password change required"}, status_code=403)
+        return RedirectResponse("/account/password", status_code=303)
+    return await call_next(request)
+
+
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "?"
+
+
+def _set_session(resp: Response, request: Request) -> None:
+    resp.set_cookie(
+        auth.COOKIE, auth.make_session(), max_age=auth.SESSION_SECONDS, httponly=True,
+        samesite="lax", secure=request.url.scheme == "https",
+    )
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request, next: str = "/"):
+    return render(request, "login.html", next=next, error=None, bare=True, first_run=auth.must_change())
+
+
+@app.post("/login")
+def login(request: Request, username: str = Form(""), password: str = Form(""), next: str = Form("/")):
+    ip = _client_ip(request)
+    if auth.too_many_failures(ip):
+        return render(request, "login.html", next=next, bare=True, first_run=auth.must_change(),
+                      error="Too many wrong guesses. Take 15 minutes and think about what you did.")
+    if not auth.check_login(username, password):
+        auth.record_failure(ip)
+        return render(request, "login.html", next=next, bare=True, first_run=auth.must_change(), error="Wrong username or password.")
+    auth.clear_failures(ip)
+    target = "/account/password" if auth.must_change() else (next if next.startswith("/") and not next.startswith("//") else "/")
+    resp = RedirectResponse(target, status_code=303)
+    _set_session(resp, request)
+    return resp
+
+
+@app.post("/logout")
+def logout():
+    resp = RedirectResponse("/login", status_code=303)
+    resp.delete_cookie(auth.COOKIE)
+    return resp
+
+
+@app.get("/account/password", response_class=HTMLResponse)
+def password_page(request: Request):
+    return render(request, "password.html", error=None, forced=auth.must_change(), bare=auth.must_change())
+
+
+@app.post("/account/password")
+def change_password(request: Request, current: str = Form(""), new: str = Form(""), confirm: str = Form("")):
+    problem = auth.password_problem(current, new, confirm)
+    if problem:
+        return render(request, "password.html", error=problem, forced=auth.must_change(), bare=auth.must_change())
+    auth.set_password(new)
+    resp = redirect("/", "Password changed. Fort Knox would be proud.")
+    _set_session(resp, request)  # old cookies die with the old password
+    return resp
 
 
 def redirect(url: str, msg: str | None = None) -> RedirectResponse:
@@ -64,6 +123,8 @@ def render(request: Request, name: str, **ctx: Any) -> HTMLResponse:
     ctx["countries"] = COUNTRIES
     ctx["sources"] = SOURCES
     ctx["version"] = VERSION
+    ctx.setdefault("bare", False)
+    ctx["user"] = settings.app_user
     return templates.TemplateResponse(request, name, ctx)
 
 

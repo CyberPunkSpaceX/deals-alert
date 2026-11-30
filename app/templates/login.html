@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Log in · Deals Alert{% endblock %}
+{% block content %}
+<form class="card form narrow" method="post" action="/login">
+  <h1>Log in</h1>
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <input type="hidden" name="next" value="{{ next }}">
+  <label>Username <input name="username" autocomplete="username" required autofocus></label>
+  <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+  <button class="btn" type="submit">Log in</button>
+  {% if first_run %}<p class="muted small-note">First time here? It's <code>admin</code> / <code>admin</code>, and you'll pick a real password right after.</p>{% endif %}
+</form>
+{% endblock %}

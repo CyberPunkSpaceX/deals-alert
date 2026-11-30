@@ -74,3 +74,10 @@ details summary { cursor: pointer; font-weight: 600; }
   table.deals tr { display: block; border-bottom: 1px solid var(--border); padding: 8px 0; }
   td.thumb { display: none !important; }
 }
+.narrow { max-width: 420px; margin: 40px auto 12px; }
+.narrow-out { max-width: 420px; margin: 0 auto; text-align: center; }
+.error { color: var(--danger); font-weight: 600; }
+.small-note { font-size: .85rem; margin-top: 14px; }
+form.inline { display: inline; margin: 0; }
+.linkish { background: none; border: 0; padding: 0; color: var(--accent2); font: inherit; cursor: pointer; }
+.linkish:hover { text-decoration: underline; }
